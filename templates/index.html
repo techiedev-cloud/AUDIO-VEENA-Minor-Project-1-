@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AudioVeena - Premium</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        /* 1. GLOBAL POLISH */
+        body { background-color: #FAFBFC; }
+        
+        /* 2. HOVER CARD LIFT */
+        .grid-card { transition: all 0.3s ease; position: relative; }
+        .grid-card:hover { transform: translateY(-8px); }
+        .grid-card:hover .grid-img { box-shadow: 0 15px 35px rgba(0,0,0,0.15); }
+
+        /* 3. GENRE PILLS */
+        .genre-scroll {
+            display: flex; gap: 12px; overflow-x: auto; padding-bottom: 5px; margin-bottom: 35px;
+            scrollbar-width: none; mask-image: linear-gradient(to right, black 90%, transparent 100%);
+        }
+        .genre-scroll::-webkit-scrollbar { display: none; }
+        .genre-pill {
+            background: #fff; border: 1px solid #eee; padding: 10px 24px; 
+            border-radius: 40px; font-size: 0.85rem; font-weight: 500; color: #777;
+            white-space: nowrap; cursor: pointer; transition: all 0.2s;
+        }
+        .genre-pill:hover { background: #f8f9fa; border-color: #ddd; color: #333; }
+        .genre-pill.active {
+            background: #2F3542; color: white; border-color: #2F3542;
+            box-shadow: 0 5px 15px rgba(47, 53, 66, 0.3);
+        }
+
+        /* 4. NARRATORS */
+        .narrator-row { display: flex; gap: 25px; }
+        .narrator-item { 
+            display: flex; flex-direction: column; align-items: center; 
+            cursor: pointer; transition: transform 0.2s;
+        }
+        .narrator-item:hover { transform: scale(1.05); }
+        .narrator-ring {
+            width: 76px; height: 76px; border-radius: 50%;
+            padding: 3px; background: linear-gradient(45deg, #FF4757, #FFA502);
+            margin-bottom: 8px;
+        }
+        .narrator-img { 
+            width: 100%; height: 100%; border-radius: 50%; 
+            object-fit: cover; border: 3px solid white;
+        }
+        .narrator-name { font-size: 0.75rem; font-weight: 600; color: #555; }
+
+        /* 5. AUDIO WAVE */
+        .audio-wave {
+            display: flex; align-items: center; justify-content: center; gap: 4px; height: 20px;
+            margin-top: 10px;
+        }
+        .bar {
+            width: 4px; background: #FF4757; animation: wave 1s infinite ease-in-out;
+            border-radius: 10px;
+        }
+        .bar:nth-child(2) { animation-delay: 0.1s; height: 60%; }
+        .bar:nth-child(3) { animation-delay: 0.2s; height: 80%; }
+        .bar:nth-child(4) { animation-delay: 0.3s; height: 50%; }
+        .bar:nth-child(5) { animation-delay: 0.1s; height: 90%; }
+        @keyframes wave {
+            0%, 100% { height: 20%; opacity: 0.5; }
+            50% { height: 100%; opacity: 1; }
+        }
+
+        /* 6. HEART TOGGLE (PINK) */
+        .heart-btn { transition: 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        .heart-btn.liked { 
+            background: white !important; color: #FF4757 !important; 
+            transform: scale(1.1); box-shadow: 0 10px 20px rgba(255, 71, 87, 0.3) !important;
+        }
+
+        /* 7. GLOW & BLUR */
+        .hero-card::before {
+            content: ''; position: absolute; top: 20px; left: 0; width: 100%; height: 100%;
+            background: inherit; filter: blur(30px); opacity: 0.4; z-index: -1;
+            border-radius: 30px; transform: translateY(10px);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="player-overlay" id="playerPage" style="transition: top 0.4s cubic-bezier(0.16, 1, 0.3, 1);">
+        <div class="player-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+            <i class="fas fa-chevron-down" onclick="togglePlayerPage()" style="cursor: pointer; padding: 10px; color: #777;"></i>
+            <span style="font-weight: 700; font-size: 0.9rem; letter-spacing: 1px; color: #2F3542;">NOW PLAYING</span>
+            
+            <button id="downloadBtn" onclick="downloadBook()" style="background: #f1f2f6; border: none; padding: 8px 15px; border-radius: 20px; color: #555; font-size: 0.8rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 8px;">
+                <i class="fas fa-arrow-down"></i> Save Offline
+            </button>
+        </div>
+        
+        <div class="analysis-bar" style="display: flex; flex-direction: column; align-items: center; justify-content: center; margin-bottom: 20px;">
+            <div id="speedBadge" class="speed-badge badge-normal" style="padding: 6px 16px; border-radius: 20px; font-size: 0.75rem; background: #fff; border: 1px solid #eee; margin-bottom: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.05);">
+                <i class="fas fa-circle-notch fa-spin"></i> Analyzing...
+            </div>
+            <div class="audio-wave" id="visualizer" style="opacity: 0; transition: opacity 0.3s;">
+                <div class="bar" style="height: 15px;"></div>
+                <div class="bar" style="height: 25px;"></div>
+                <div class="bar" style="height: 10px;"></div>
+                <div class="bar" style="height: 20px;"></div>
+                <div class="bar" style="height: 12px;"></div>
+            </div>
+        </div>
+
+        <div class="player-content-grid" style="display: grid; grid-template-columns: 2fr 1fr; gap: 30px; height: calc(100% - 220px);">
+            <div class="active-text-display" style="overflow-y: auto; padding-right: 15px;">
+                <div style="display: flex; align-items: center; gap: 20px; margin-bottom: 25px; padding-bottom: 20px; border-bottom: 1px solid #f0f0f0;">
+                    <img id="ppCover" src="" style="width: 70px; height: 105px; object-fit: cover; border-radius: 12px; box-shadow: 0 10px 20px rgba(0,0,0,0.1); flex-shrink: 0;">
+                    <div style="display: flex; flex-direction: column; justify-content: center;">
+                        <h2 id="ppTitle" style="margin: 0; font-size: 1.2rem; line-height: 1.2; color: #2F3542;">Title</h2>
+                        <p id="ppAuthor" style="margin: 6px 0 0 0; color: #999; font-size: 0.85rem; font-weight: 500;">Author</p>
+                    </div>
+                </div>
+                <div class="scrolling-text" id="streamingText" style="font-size: 1.15rem; line-height: 1.9; color: #444;">
+                    Tap play to start reading...
+                </div>
+            </div>
+
+            <div class="smart-insight-box" style="background: #fff; border-radius: 20px; padding: 25px; height: fit-content; border: 1px solid #f0f0f0; box-shadow: 0 10px 40px rgba(0,0,0,0.03);">
+                <div class="box-header" style="font-weight: 700; color: #FF4757; margin-bottom: 15px; display: flex; align-items: center; gap: 10px; font-size: 0.85rem; letter-spacing: 0.5px;">
+                    <i class="fas fa-brain"></i> AI INSIGHT
+                </div>
+                <div id="ppInsight" style="font-size: 0.95rem; color: #666; line-height: 1.6; font-style: italic; min-height: 100px;">
+                    Waiting for audio context...
+                </div>
+                
+                <div style="display: flex; gap: 10px; margin-top: 20px;">
+                    <button id="insightPlayBtn" onclick="toggleInsight()" style="flex: 1; padding: 12px; background: #2F3542; color: white; border: none; border-radius: 12px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; font-size: 0.85rem; transition: background 0.2s;">
+                        <i class="fas fa-volume-up"></i> Listen Summary
+                    </button>
+                    <button onclick="stopInsight()" style="width: 50px; background: #ffe0e3; color: #FF4757; border: none; border-radius: 12px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 1rem; transition: background 0.2s;">
+                        <i class="fas fa-stop"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="player-controls-large" style="margin-top: auto; padding-top: 25px; border-top: 1px solid #f0f0f0;">
+            <div class="binaural-control" style="display: flex; align-items: center; justify-content: center; gap: 15px; margin-bottom: 20px; color: #999; font-size: 0.85rem; font-weight: 500;">
+                <span><i class="fas fa-wave-square" style="color: #FF4757;"></i> Binaural Focus</span>
+                <input type="range" min="0" max="1" step="0.1" value="0.2" oninput="adjustBinaural(this.value)" style="accent-color: #FF4757; width: 100px;">
+            </div>
+            
+            <div class="main-transport" style="display: flex; align-items: center; justify-content: center; gap: 50px; font-size: 1.6rem; color: #2F3542;">
+                <i class="fas fa-backward" onclick="skipPrev()" style="cursor: pointer; opacity: 0.8; transition: transform 0.1s;" onmousedown="this.style.transform='scale(0.8)'" onmouseup="this.style.transform='scale(1)'"></i>
+                <div onclick="togglePlay()" style="width: 70px; height: 70px; background: #FF4757; color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 10px 25px rgba(255, 71, 87, 0.4); transition: transform 0.1s;" onmousedown="this.style.transform='scale(0.9)'" onmouseup="this.style.transform='scale(1)'">
+                    <i class="fas fa-play" id="ppPlayIcon" style="margin-left: 4px;"></i>
+                </div>
+                <i class="fas fa-forward" onclick="skipNext()" style="cursor: pointer; opacity: 0.8; transition: transform 0.1s;" onmousedown="this.style.transform='scale(0.8)'" onmouseup="this.style.transform='scale(1)'"></i>
+            </div>
+        </div>
+    </div>
+
+    <div class="container">
+        <aside class="sidebar" style="border-right: 1px solid #f0f0f0;">
+            <div class="logo">
+                <i class="fas fa-wave-square" style="color: #FF4757;"></i>
+                Audio<span>Veena</span>
+            </div>
+            <div class="menu-title">MENU</div>
+            <div class="menu-item active" onclick="makeActive(this)"><i class="fas fa-home"></i> Home</div>
+            <div class="menu-item" onclick="makeActive(this)"><i class="fas fa-compass"></i> Explore</div>
+            <div class="menu-item" onclick="makeActive(this)"><i class="fas fa-microphone-alt"></i> Podcasts</div>
+            <div class="menu-item" onclick="makeActive(this)"><i class="fas fa-user-friends"></i> Authors</div>
+            
+            <div class="menu-title" style="margin-top: 35px;">LIBRARY</div>
+            {% for id, book in books.items() %}
+            <div class="menu-item" onclick="loadBook('{{ id }}')">
+                <i class="fas fa-book-open"></i> {{ book.title }}
+            </div>
+            {% endfor %}
+            
+            <div style="margin-top: auto; background: #2F3542; color: white; padding: 25px; border-radius: 25px; text-align: center; position: relative; overflow: hidden;">
+                <div style="position: absolute; top: -10px; right: -10px; width: 60px; height: 60px; background: rgba(255,255,255,0.1); border-radius: 50%;"></div>
+                <div style="font-size: 0.8rem; opacity: 0.9; margin-bottom: 12px; font-weight: 500;">Offline Storage</div>
+                <div style="width: 100%; height: 6px; background: rgba(255,255,255,0.2); border-radius: 3px; margin-bottom: 12px;">
+                    <div id="storageBar" style="width: 70%; height: 100%; background: #FF4757; border-radius: 3px; transition: width 1s cubic-bezier(0.25, 1, 0.5, 1);"></div>
+                </div>
+                <div id="storageText" style="font-size: 0.7rem; opacity: 0.7;">14GB / 20GB Used</div>
+            </div>
+        </aside>
+
+        <main class="main-content" style="background: #FAFBFC;">
+            <div class="top-header" style="display: flex; align-items: center; justify-content: space-between;">
+                <div class="search-bar" style="background: #fff; padding: 12px 25px; border-radius: 40px; display: flex; align-items: center; gap: 15px; width: 350px; box-shadow: 0 5px 20px rgba(0,0,0,0.03); border: 1px solid #f0f0f0;">
+                    <i class="fas fa-search" style="color: #ccc;"></i>
+                    <input type="text" placeholder="Search for books, authors..." style="border: none; background: transparent; outline: none; width: 100%; font-family: inherit; font-size: 0.9rem; color: #555;">
+                </div>
+                
+                <div class="user-profile" style="display: flex; align-items: center; gap: 20px; margin-left: auto;">
+                    <button onclick="alert('Redirecting to Payment Gateway...')" style="padding: 10px 20px; background: #2F3542; color: white; border: none; border-radius: 30px; font-size: 0.8rem; font-weight: 600; cursor: pointer; transition: transform 0.2s;">Go Premium</button>
+                    <i class="far fa-bell" onclick="alert('No new notifications')" style="font-size: 1.2rem; color: #777; cursor: pointer; padding: 10px; border-radius: 50%; transition: background 0.2s;"></i>
+                    <div class="user-avatar" onclick="alert('Profile Settings')" style="width: 42px; height: 42px; border-radius: 50%; background-image: url('https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&q=80&w=100'); background-size: cover; cursor: pointer; border: 2px solid white; box-shadow: 0 5px 15px rgba(0,0,0,0.1);"></div>
+                </div>
+            </div>
+            
+            <div class="genre-scroll">
+                <div class="genre-pill active" onclick="toggleGenre(this)">For You</div>
+                <div class="genre-pill" onclick="toggleGenre(this)">Business</div>
+                <div class="genre-pill" onclick="toggleGenre(this)">Psychology</div>
+                <div class="genre-pill" onclick="toggleGenre(this)">Crime</div>
+                <div class="genre-pill" onclick="toggleGenre(this)">Romance</div>
+                <div class="genre-pill" onclick="toggleGenre(this)">Sci-Fi</div>
+                <div class="genre-pill" onclick="toggleGenre(this)">History</div>
+            </div>
+
+            <div class="hero-card" id="heroCard" style="background: {{ active.color }}; border-radius: 30px; border: none; box-shadow: 0 20px 50px rgba(0,0,0,0.15);">
+                <div class="hero-info">
+                    <div style="font-size: 0.85rem; opacity: 0.9; letter-spacing: 1.5px; font-weight: 700; margin-bottom: 10px;">TRENDING #1</div>
+                    <h1 id="heroTitle" style="font-size: 2.5rem; margin-bottom: 10px; text-shadow: 0 5px 15px rgba(0,0,0,0.1);">{{ active.title }}</h1>
+                    <p id="heroAuthor" style="font-size: 1.1rem; opacity: 0.9; margin-bottom: 30px;">by {{ active.author }}</p>
+                    
+                    <div style="display: flex; gap: 15px;">
+                        <button class="btn-primary" onclick="startEngine()" style="background: #2F3542; color: white; padding: 15px 35px; border-radius: 40px; box-shadow: 0 10px 20px rgba(0,0,0,0.2);">
+                            <i class="fas fa-play"></i> Listen Now
+                        </button>
+                        <button id="heartBtn" class="heart-btn" onclick="toggleHeart(this)" style="width: 50px; height: 50px; background: rgba(255,255,255,0.25); backdrop-filter: blur(5px); border: none; border-radius: 50%; color: white; cursor: pointer; font-size: 1.2rem; display: flex; align-items: center; justify-content: center;">
+                            <i class="fas fa-heart"></i>
+                        </button>
+                    </div>
+                </div>
+                <img src="{{ active.cover }}" class="hero-image" id="heroImg" style="border-radius: 15px; box-shadow: 0 15px 40px rgba(0,0,0,0.3); transform: rotate(5deg) translateY(-10px);">
+            </div>
+            
+            <div class="section-title" style="margin-top: 50px; margin-bottom: 25px;">Top Narrators <span style="font-size: 0.8rem; color: #FF4757; cursor: pointer;">View All</span></div>
+            <div class="narrator-row">
+                <div class="narrator-item" onclick="alert('Narrator Profile: Guy')">
+                    <div class="narrator-ring"><img src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=100" class="narrator-img"></div>
+                    <div class="narrator-name">Guy Neural</div>
+                </div>
+                <div class="narrator-item" onclick="alert('Narrator Profile: Aria')">
+                    <div class="narrator-ring"><img src="https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&q=80&w=100" class="narrator-img"></div>
+                    <div class="narrator-name">Aria Neural</div>
+                </div>
+                <div class="narrator-item" onclick="alert('Narrator Profile: Marcus')">
+                    <div class="narrator-ring"><img src="https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&q=80&w=100" class="narrator-img"></div>
+                    <div class="narrator-name">Marcus</div>
+                </div>
+                 <div class="narrator-item" onclick="alert('Narrator Profile: Sarah')">
+                    <div class="narrator-ring"><img src="https://images.unsplash.com/photo-1438761681033-6461ffad8d80?auto=format&fit=crop&q=80&w=100" class="narrator-img"></div>
+                    <div class="narrator-name">Sarah</div>
+                </div>
+            </div>
+
+            <div class="section-title" style="margin-top: 40px; margin-bottom: 25px;">Popular Books</div>
+            <div class="grid-row">
+                {% for id, book in books.items() %}
+                <div class="grid-card" onclick="loadBook('{{ id }}')">
+                    <img src="{{ book.cover }}" class="grid-img">
+                    <div class="grid-title" style="margin-top: 10px;">{{ book.title }}</div>
+                    <div class="grid-sub" style="font-size: 0.8rem; color: #999;">{{ book.author }}</div>
+                </div>
+                {% endfor %}
+            </div>
+        </main>
+    </div>
+
+    <div class="player-bar" onclick="togglePlayerPage()" style="backdrop-filter: blur(20px); background: rgba(255,255,255,0.9); border-top: 1px solid rgba(0,0,0,0.05);">
+        <div class="track-info">
+            <img src="{{ active.cover }}" class="track-img" id="barImg">
+            <div>
+                <div id="barTitle" style="font-weight:700;">{{ active.title }}</div>
+                <div id="barStatus" style="font-size:0.8rem; color:var(--primary); font-weight: 600;">Stopped</div>
+            </div>
+        </div>
+        <div class="controls"><i class="fas fa-play" id="barPlayIcon" style="width: 45px; height: 45px; background: #2F3542; color: white; display: flex; align-items: center; justify-content: center; border-radius: 50%; font-size: 1rem;"></i></div>
+    </div>
+
+    <audio id="mainAudio"></audio>
+    <audio id="binauralAudio" loop>
+        <source src="https://cdn.pixabay.com/audio/2022/05/27/audio_1808fbf07a.mp3" type="audio/mpeg">
+    </audio>
+    
+    <script>
+        let playlist = []; 
+        let currentIndex = 0;
+        let isPlaying = false;
+        let currentText = "";
+        
+        // --- INSIGHT STATE VARIABLES ---
+        let insightUtterance = null;
+        let isInsightPlaying = false;
+        let isInsightPaused = false;
+        
+        const mainAudio = document.getElementById('mainAudio');
+        const binauralAudio = document.getElementById('binauralAudio');
+        const visualizer = document.getElementById('visualizer');
+        
+        // --- INSIGHT PLAYER LOGIC (FIXED) ---
+        function toggleInsight() {
+            const text = document.getElementById('ppInsight').innerText;
+            const btn = document.getElementById('insightPlayBtn');
+
+            if (isInsightPlaying && !isInsightPaused) {
+                // Pause
+                window.speechSynthesis.pause();
+                isInsightPaused = true;
+                btn.innerHTML = '<i class="fas fa-play"></i> Resume';
+            } else if (isInsightPlaying && isInsightPaused) {
+                // Resume
+                window.speechSynthesis.resume();
+                isInsightPaused = false;
+                btn.innerHTML = '<i class="fas fa-pause"></i> Pause';
+            } else {
+                // Start New
+                window.speechSynthesis.cancel(); // Clean start
+                insightUtterance = new SpeechSynthesisUtterance(text);
+                
+                // When finished
+                insightUtterance.onend = () => {
+                    isInsightPlaying = false;
+                    isInsightPaused = false;
+                    btn.innerHTML = '<i class="fas fa-volume-up"></i> Listen Summary';
+                };
+
+                window.speechSynthesis.speak(insightUtterance);
+                isInsightPlaying = true;
+                isInsightPaused = false;
+                btn.innerHTML = '<i class="fas fa-pause"></i> Pause';
+            }
+        }
+
+        function stopInsight() {
+            window.speechSynthesis.cancel();
+            isInsightPlaying = false;
+            isInsightPaused = false;
+            document.getElementById('insightPlayBtn').innerHTML = '<i class="fas fa-volume-up"></i> Listen Summary';
+        }
+
+        // --- DOWNLOAD LOGIC ---
+        function downloadBook() {
+            const btn = document.getElementById('downloadBtn');
+            const bar = document.getElementById('storageBar');
+            const txt = document.getElementById('storageText');
+            btn.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> Downloading...';
+            setTimeout(() => {
+                btn.innerHTML = '<i class="fas fa-check"></i> Downloaded';
+                btn.style.background = "#2ecc71";
+                btn.style.color = "white";
+                bar.style.width = "85%"; 
+                txt.innerText = "17GB / 20GB Used";
+                alert("Book downloaded to offline storage successfully!");
+            }, 1500);
+        }
+
+        function toggleHeart(btn) {
+            btn.classList.toggle('liked');
+            const icon = btn.querySelector('i');
+            if(btn.classList.contains('liked')) {
+                icon.className = "fas fa-heart";
+                alert("Added to Favorites!");
+            } else {
+                icon.className = "far fa-heart";
+            }
+        }
+        
+        function toggleGenre(pill) {
+            document.querySelectorAll('.genre-pill').forEach(p => p.classList.remove('active'));
+            pill.classList.add('active');
+        }
+        
+        function makeActive(item) {
+            document.querySelectorAll('.menu-item').forEach(m => m.classList.remove('active'));
+            item.classList.add('active');
+        }
+
+        // --- MAIN AUDIO ENGINE ---
+        function loadBook(bookId) {
+            stopPlayback(); 
+            // Also stop insight if it's playing
+            stopInsight();
+            document.getElementById('ppInsight').innerText = "Waiting for audio context...";
+            
+            // RESET DOWNLOAD BUTTON
+            const dBtn = document.getElementById('downloadBtn');
+            dBtn.innerHTML = '<i class="fas fa-arrow-down"></i> Save Offline';
+            dBtn.style.background = "#f1f2f6";
+            dBtn.style.color = "#555";
+
+            fetch(`/get_book_data/${bookId}`)
+                .then(res => {
+                    if(!res.ok) throw new Error("Failed to load book data");
+                    return res.json();
+                })
+                .then(data => {
+                    document.getElementById('heroTitle').innerText = data.title;
+                    document.getElementById('heroAuthor').innerText = "by " + data.author;
+                    document.getElementById('heroImg').src = data.cover;
+                    document.getElementById('heroCard').style.background = data.color;
+                    
+                    document.getElementById('ppTitle').innerText = data.title;
+                    document.getElementById('ppAuthor').innerText = "by " + data.author;
+                    document.getElementById('ppCover').src = data.cover;
+                    
+                    document.getElementById('barTitle').innerText = data.title;
+                    document.getElementById('barImg').src = data.cover;
+                    currentText = data.text;
+                    document.getElementById('streamingText').innerHTML = data.text;
+                })
+                .catch(err => alert("Error loading book: " + err.message));
+        }
+
+        function startEngine() {
+            if(playlist.length > 0) { togglePlay(); togglePlayerPage(); return; }
+            document.getElementById('barStatus').innerText = "Analyzing Text...";
+            togglePlayerPage();
+            fetch('/process_audio', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({text: currentText})
+            })
+            .then(res => res.json())
+            .then(data => {
+                if(data.error) { alert("Error: " + data.error); return; }
+                playlist = data.playlist;
+                currentIndex = 0;
+                playSegment(0);
+                generateRealTimeInsight();
+            })
+            .catch(err => {
+                console.error(err);
+                document.getElementById('barStatus').innerText = "Error (See Console)";
+                alert("Failed to process audio.");
+            });
+        }
+
+        function generateRealTimeInsight() {
+            const insightBox = document.getElementById('ppInsight');
+            insightBox.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> AI is thinking...';
+            fetch('/analyze_insight', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({text: currentText})
+            })
+            .then(res => res.json())
+            .then(data => {
+                const text = data.insight;
+                insightBox.innerText = "";
+                let i = 0;
+                function typeWriter() {
+                    if (i < text.length) {
+                        insightBox.innerHTML += text.charAt(i);
+                        i++;
+                        setTimeout(typeWriter, 30);
+                    }
+                }
+                typeWriter();
+            });
+        }
+
+        function playSegment(index) {
+            if(index >= playlist.length) return;
+            currentIndex = index;
+            const segment = playlist[index];
+            let displayHTML = "";
+            playlist.forEach((seg, i) => {
+                if(i === index) displayHTML += `<span class="highlight">${seg.text}</span> `;
+                else displayHTML += `<span class="dim">${seg.text}</span> `;
+            });
+            document.getElementById('streamingText').innerHTML = displayHTML;
+            document.querySelector('.highlight')?.scrollIntoView({behavior: "smooth", block: "center"});
+            const badge = document.getElementById('speedBadge');
+            if (segment.speed === "-10%") {
+                badge.className = "speed-badge badge-slow";
+                badge.innerHTML = '<i class="fas fa-brain"></i> Complex Logic: <strong>Slowing (0.9x)</strong>';
+                badge.style.background = "linear-gradient(135deg, #a55eea, #8854d0)";
+                badge.style.color = "white";
+            } else if (segment.speed === "+10%") {
+                badge.className = "speed-badge badge-fast";
+                badge.innerHTML = '<i class="fas fa-wind"></i> Simple Narrative: <strong>Speeding (1.1x)</strong>';
+                badge.style.background = "linear-gradient(135deg, #2ecc71, #26de81)";
+                badge.style.color = "white";
+            } else {
+                badge.className = "speed-badge badge-normal";
+                badge.innerHTML = '<i class="fas fa-play"></i> Standard Pace (1.0x)';
+                badge.style.background = "#fff";
+                badge.style.color = "#555";
+            }
+            mainAudio.src = segment.url;
+            mainAudio.play();
+            isPlaying = true;
+            updateIcons(true);
+            binauralAudio.play();
+            mainAudio.onended = () => { playSegment(index + 1); };
+        }
+
+        function skipNext() { if (playlist.length > 0 && currentIndex < playlist.length - 1) playSegment(currentIndex + 1); }
+        function skipPrev() { if (playlist.length > 0 && currentIndex > 0) playSegment(currentIndex - 1); }
+
+        function togglePlay() {
+            if(playlist.length === 0) { startEngine(); return; }
+            if(isPlaying) {
+                mainAudio.pause(); binauralAudio.pause();
+                isPlaying = false; updateIcons(false);
+            } else {
+                mainAudio.play(); binauralAudio.play();
+                isPlaying = true; updateIcons(true);
+            }
+        }
+
+        function stopPlayback() {
+            mainAudio.pause(); binauralAudio.pause();
+            isPlaying = false; playlist = []; updateIcons(false);
+        }
+
+        function updateIcons(isPlaying) {
+            const iconClass = isPlaying ? "fas fa-pause" : "fas fa-play";
+            document.getElementById('ppPlayIcon').className = iconClass;
+            document.getElementById('barPlayIcon').className = iconClass;
+            visualizer.style.opacity = isPlaying ? "1" : "0";
+        }
+
+        function adjustBinaural(val) { binauralAudio.volume = val; }
+        // speakInsight function removed, replaced by toggleInsight logic
+        function togglePlayerPage() {
+            const page = document.getElementById('playerPage');
+            page.style.top = (page.style.top === "0px") ? "100%" : "0px";
+        }
+        loadBook('book1');
+    </script>
+</body>
+</html>
